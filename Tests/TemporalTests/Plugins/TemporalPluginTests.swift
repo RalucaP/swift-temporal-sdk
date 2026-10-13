@@ -62,4 +62,15 @@ struct TemporalPluginTests {
         #expect(asClient.version == "1.2.0")
         #expect(asWorker.version == "1.2.0")
     }
+
+    @Test
+    func simplePluginSatisfiesBothProtocols() {
+        let plugin = SimplePlugin(name: "my-org.simple", version: "1.2.0")
+        let asClient: any ClientPlugin = plugin
+        let asWorker: any WorkerPlugin = plugin
+        #expect(asClient.name == "my-org.simple")
+        #expect(asWorker.name == "my-org.simple")
+        #expect(asClient.version == "1.2.0")
+        #expect(asWorker.version == "1.2.0")
+    }
 }
