@@ -65,6 +65,8 @@ public final class WorkflowReplayer: Sendable {
 
     /// Replays a single workflow history.
     ///
+    /// Each plugin's ``WorkerPlugin/run(replayer:next:)`` wraps the replay.
+    ///
     /// - Parameters:
     ///   - history: The workflow history to replay.
     ///   - throwOnReplayFailure: If `true` (the default), throws an error when replay
@@ -78,20 +80,28 @@ public final class WorkflowReplayer: Sendable {
         history: WorkflowHistory,
         throwOnReplayFailure: Bool = true
     ) async throws -> WorkflowReplayResult {
-        let runner = try WorkflowHistoryRunner(configuration: self.configuration)
-        return try await runner.replayWorkflow(
-            history: history,
-            throwOnReplayFailure: throwOnReplayFailure
-        )
+        try await applyReplayerRunChain(
+            plugins: self.configuration.plugins[...],
+            replayer: self
+        ) { replayer in
+            let runner = try WorkflowHistoryRunner(configuration: replayer.configuration)
+            return try await runner.replayWorkflow(
+                history: history,
+                throwOnReplayFailure: throwOnReplayFailure
+            )
+        }
     }
 
     /// Replays multiple workflow histories.
+    ///
+    /// This method calls ``replayWorkflow(history:throwOnReplayFailure:)`` for each history, so
+    /// plugins wrap each replay rather than the batch.
     ///
     /// - Parameters:
     ///   - histories: The workflow histories to replay.
     ///   - throwOnReplayFailure: If `true` (the default), throws on the first replay
     ///     failure. If `false`, continues replaying all histories and returns results
-    ///     for each.
+    ///     for each. A plugin's error stops the batch either way.
     /// - Returns: An array of ``WorkflowReplayResult`` containing the outcome for each
     ///   history, in the same order as the input.
     /// - Throws: ``WorkflowNondeterminismError`` if any workflow code is incompatible

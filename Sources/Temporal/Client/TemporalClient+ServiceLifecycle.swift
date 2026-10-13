@@ -72,11 +72,23 @@ extension TemporalClient: Service {
     /// Starts the Temporal client and keeps it running until shutdown is initiated.
     ///
     /// This method starts the underlying gRPC client and keeps it running to handle requests.
+    /// Each plugin's ``ClientPlugin/run(client:next:)`` wraps the run.
     ///
     /// - Throws: A runtime error if the client cannot be started or is in an invalid state.
     public func run() async throws {
-        // Graceful shutdown is handled by `GRPCServiceLifecycle`
-        try await self.workflowService.client.client.run()
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            // The client starts before the plugins run, so a plugin can send requests before it calls `next`.
+            group.addTask {
+                // Graceful shutdown is handled by `GRPCServiceLifecycle`
+                try await self.workflowService.client.client.run()
+            }
+            try await applyClientRunChain(
+                plugins: self.configuration.plugins[...],
+                client: self
+            ) { _ in
+                try await group.waitForAll()
+            }
+        }
     }
 
     /// Initiates graceful shutdown of the Temporal client.

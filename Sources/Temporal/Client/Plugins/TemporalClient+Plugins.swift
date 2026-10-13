@@ -27,3 +27,23 @@ extension TemporalClient.Configuration {
         self.plugins = plugins
     }
 }
+
+/// Wraps `body` in each plugin's ``ClientPlugin/run(client:next:)``.
+///
+/// It recurses instead of using `reduce`, so `body` can stay non-escaping.
+package nonisolated(nonsending) func applyClientRunChain<Result: Sendable>(
+    plugins: ArraySlice<any ClientPlugin>,
+    client: TemporalClient,
+    body: nonisolated(nonsending) (TemporalClient) async throws -> sending Result
+) async throws -> sending Result {
+    guard let plugin = plugins.first else {
+        return try await body(client)
+    }
+    return try await plugin.run(client: client) { client in
+        try await applyClientRunChain(
+            plugins: plugins.dropFirst(),
+            client: client,
+            body: body
+        )
+    }
+}

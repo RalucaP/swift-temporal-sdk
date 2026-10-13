@@ -29,3 +29,21 @@ extension WorkflowReplayer.Configuration {
         self.plugins = plugins
     }
 }
+
+/// Wraps `body` in each plugin's ``WorkerPlugin/run(replayer:next:)``.
+package nonisolated(nonsending) func applyReplayerRunChain(
+    plugins: ArraySlice<any WorkerPlugin>,
+    replayer: WorkflowReplayer,
+    body: nonisolated(nonsending) (WorkflowReplayer) async throws -> WorkflowReplayResult
+) async throws -> WorkflowReplayResult {
+    guard let plugin = plugins.first else {
+        return try await body(replayer)
+    }
+    return try await plugin.run(replayer: replayer) { replayer in
+        try await applyReplayerRunChain(
+            plugins: plugins.dropFirst(),
+            replayer: replayer,
+            body: body
+        )
+    }
+}

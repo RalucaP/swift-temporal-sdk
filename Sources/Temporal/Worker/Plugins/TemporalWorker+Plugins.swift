@@ -27,3 +27,22 @@ extension TemporalWorker.Configuration {
         self.plugins = plugins
     }
 }
+
+/// Wraps `body` in each plugin's ``WorkerPlugin/run(worker:next:)``.
+package nonisolated(nonsending) func applyWorkerRunChain(
+    plugins: ArraySlice<any WorkerPlugin>,
+    worker: TemporalWorker,
+    body: nonisolated(nonsending) (TemporalWorker) async throws -> Void
+) async throws {
+    guard let plugin = plugins.first else {
+        try await body(worker)
+        return
+    }
+    try await plugin.run(worker: worker) { worker in
+        try await applyWorkerRunChain(
+            plugins: plugins.dropFirst(),
+            worker: worker,
+            body: body
+        )
+    }
+}
